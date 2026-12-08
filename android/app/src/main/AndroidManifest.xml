@@ -1,0 +1,80 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Той самий signature-дозвіл, що й у Shop. Оголошений в обох, щоб порядок
+         встановлення не мав значення. -->
+    <permission
+        android:name="com.ipcdemo.permission.IPC"
+        android:label="IPC demo"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.ipcdemo.permission.IPC" />
+
+    <application
+        android:label="Auth"
+        android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme" />
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- authdemo://login?client=shop — Shop просить увійти через Auth -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="authdemo" />
+            </intent-filter>
+        </activity>
+
+        <!-- 1. ONE-WAY: «вийти всюди». android:permission = відправник
+             зобов'язаний мати com.ipcdemo.permission.IPC (тобто бути підписаним тим самим ключем). -->
+        <receiver
+            android:name="com.ipcdemo.ipc_bridge.IpcBroadcastReceiver"
+            android:exported="true"
+            android:permission="com.ipcdemo.permission.IPC">
+            <intent-filter>
+                <action android:name="com.ipcdemo.action.LOGOUT" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 3. TWO-WAY: Messenger — «хто залогінений?» -->
+        <service
+            android:name="com.ipcdemo.ipc_bridge.MessengerService"
+            android:exported="true"
+            android:permission="com.ipcdemo.permission.IPC" />
+
+        <!-- 4. TWO-WAY: AIDL — getToken() + push про login/logout -->
+        <service
+            android:name="com.ipcdemo.ipc_bridge.AidlService"
+            android:exported="true"
+            android:permission="com.ipcdemo.permission.IPC" />
+
+        <meta-data android:name="flutterEmbedding" android:value="2" />
+    </application>
+
+    <queries>
+        <package android:name="com.ipcdemo.ipc_shop" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="shopdemo" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT" />
+            <data android:mimeType="text/plain" />
+        </intent>
+    </queries>
+</manifest>
