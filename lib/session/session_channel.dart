@@ -57,7 +57,11 @@ class IosSessionChannel implements SessionChannel {
 
   Future<void> _write({required String account, required String token}) async {
     await _log.call('keychainWrite(token)', () => _ipc.keychainWrite(IpcIds.sharedTokenKey, token));
-    await _log.call('appGroupWrite(account)', () => _ipc.appGroupWrite(IpcIds.sharedAccountKey, account));
+    // Показуємо лише ім'я файлу: повний шлях до контейнера групи довгий і містить шлях користувача.
+    await _log.call('appGroupWrite(account)', () async {
+      final path = await _ipc.appGroupWrite(IpcIds.sharedAccountKey, account);
+      return path?.split('/').last;
+    });
     await _log.call(
         'Darwin "session.changed"', () => _ipc.postDarwinNotification(IpcIds.darwinSessionChanged));
   }
