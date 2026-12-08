@@ -43,7 +43,7 @@
         <!-- 1. ONE-WAY: «вийти всюди». android:permission = відправник
              зобов'язаний мати com.ipcdemo.permission.IPC (тобто бути підписаним тим самим ключем). -->
         <receiver
-            android:name="com.ipcdemo.ipc_bridge.IpcBroadcastReceiver"
+            android:name="com.ipcdemo.ipc_bridge.server.IpcBroadcastReceiver"
             android:exported="true"
             android:permission="com.ipcdemo.permission.IPC">
             <intent-filter>
@@ -53,13 +53,13 @@
 
         <!-- 3. TWO-WAY: Messenger — «хто залогінений?» -->
         <service
-            android:name="com.ipcdemo.ipc_bridge.MessengerService"
+            android:name="com.ipcdemo.ipc_bridge.server.MessengerService"
             android:exported="true"
             android:permission="com.ipcdemo.permission.IPC" />
 
         <!-- 4. TWO-WAY: AIDL — getToken() + push про login/logout -->
         <service
-            android:name="com.ipcdemo.ipc_bridge.AidlService"
+            android:name="com.ipcdemo.ipc_bridge.server.AidlService"
             android:exported="true"
             android:permission="com.ipcdemo.permission.IPC" />
 

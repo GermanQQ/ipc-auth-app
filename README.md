@@ -35,3 +35,16 @@ Entitlements App Groups і Keychain sharing уже в `ios/Runner/Runner.entitle
 |---|---|---|
 | Ідентифікатор | `com.ipcdemo.ipc_auth` | `com.ipcdemo.ipcAuth` |
 | URL scheme | `authdemo://` | `authdemo://` |
+
+## Структура коду
+
+```
+lib/
+  main.dart            точка входу
+  app.dart             MaterialApp і тема
+  theme.dart           кольори і тексти
+  *_controller.dart    уся логіка IPC (ChangeNotifier); UI тільки показує стан і викликає методи
+  ui/                  екран і віджети
+  session/             SessionChannel: як сесія стає доступною іншим застосункам
+                       (Android: SharedPreferences + сервіси, iOS: Keychain + App Group + Darwin)
+```
