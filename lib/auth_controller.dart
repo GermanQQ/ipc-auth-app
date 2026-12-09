@@ -41,8 +41,24 @@ class AuthController extends ChangeNotifier {
   int incomingRequests = 0;
   String? lastRequestVia;
 
-  /// Запит входу від іншого застосунку: authdemo://login?client=Shop&callback=shopdemo://auth
+  /// Запит входу від іншого застосунку: authdemo://login?client=Shop&callback=shopdemo://auth&state=…
   Uri? pendingLogin;
+
+  /// Зареєстровані клієнти і єдина адреса, куди кожному можна повернути відповідь.
+  ///
+  /// Адресу з запиту не довіряємо: інакше чужий застосунок відкрив би
+  /// authdemo://login?callback=evil://x і отримав токен. Це аналог redirect_uri, який
+  /// в OAuth 2.0 реєструють заздалегідь і звіряють посимвольно.
+  static final registeredClients = {'Shop': Uri.parse('${IpcIds.shopScheme}://auth')};
+
+  /// Адреса повернення для [request], або null, якщо клієнт невідомий чи callback не збігається.
+  static Uri? trustedCallback(Uri request) {
+    final registered = registeredClients[request.queryParameters['client']];
+    if (registered == null) return null;
+    final asked = request.queryParameters['callback'];
+    if (asked != null && asked != registered.toString()) return null;
+    return registered;
+  }
 
   void start() {
     _ipc.pid().then((p) => _update(() => pid = p));
@@ -95,18 +111,31 @@ class AuthController extends ChangeNotifier {
     if (request == null) return;
     if (allow && !signedIn) await login();
 
-    final callback = Uri.parse(request.queryParameters['callback'] ?? '${IpcIds.shopScheme}://auth');
-    final reply = callback.replace(
-      queryParameters: allow ? {'account': account!, 'token': token!} : {'error': 'denied'},
-    );
     _update(() => pendingLogin = null);
+    final callback = trustedCallback(request);
+    if (callback == null) {
+      return log.add(IpcLogKind.error, 'відмова: невідомий клієнт або чужа адреса повернення');
+    }
+
+    // state повертаємо без змін: так клієнт перевірить, що це відповідь саме на його запит.
+    // Демо-спрощення: токен іде прямо в посиланні. На проді тут був би лише одноразовий
+    // code, а токен клієнт отримав би від сервера в обмін на code + PKCE (RFC 7636).
+    final state = request.queryParameters['state'];
+    final reply = callback.replace(queryParameters: {
+      if (allow) ...{'account': account!, 'token': token!} else 'error': 'denied',
+      'state': ?state,
+    });
     await log.call('openUrl $reply', () => _ipc.openUrl(reply.toString()));
   }
 
   void _onDeepLink(Uri uri) {
     _countRequest('deep link');
     log.add(IpcLogKind.incoming, 'deep link $uri');
-    if (uri.host == 'login') _update(() => pendingLogin = uri);
+    if (uri.host != 'login') return;
+    if (trustedCallback(uri) == null) {
+      return log.add(IpcLogKind.error, 'відхилено запит: невідомий клієнт або чужа адреса повернення');
+    }
+    _update(() => pendingLogin = uri);
   }
 
   // ───────────────────────── запити від інших застосунків (Android) ─────────────────────────

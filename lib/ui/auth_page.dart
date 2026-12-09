@@ -63,7 +63,7 @@ class _AuthPageState extends State<AuthPage> {
       tag: 'LOGIN REQUEST',
       color: AuthColors.amber,
       body: '$client просить вхід. Після «дозволити» $authName відкриє '
-          '${request.queryParameters['callback']} з токеном.',
+          '${AuthController.trustedCallback(request)} з токеном (адреса з білого списку).',
       actions: [
         TerminalButton(
           label: 'дозволити',
