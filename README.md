@@ -1,50 +1,53 @@
-# ipc-auth-app: Auth
+# Auth
 
-**Auth** — застосунок, у якому користувач логіниться один раз. Він тримає сесію і роздає її іншим
-застосункам компанії через IPC. Пара до нього: [ipc-shop-app](https://github.com/GermanQQ/ipc-shop-app) (клієнт).
-Увесь нативний код IPC лежить у спільній бібліотеці [ipc-bridge](https://github.com/GermanQQ/ipc-bridge).
+Сервер single sign-on у IPC-демо: користувач входить один раз, а Auth віддає сесію іншим застосункам.
+Клієнт: [ipc-shop-app](https://github.com/GermanQQ/ipc-shop-app). Нативний код IPC: [ipc-bridge](https://github.com/GermanQQ/ipc-bridge).
 
-Інтерфейс навмисно схожий на серверну консоль: темна тема, лічильник запитів від інших застосунків
-і журнал як `tail -f`, щоб на демо одразу було видно, що це «сервер».
+<p>
+  <img src="docs/screenshots/android.png" width="300" alt="Auth на Android: запит входу від Shop">
+  <img src="docs/screenshots/ios.png" width="300" alt="Auth на iOS: активна сесія">
+</p>
 
-## Що Auth робить у сценарії
+*Android: запит входу від Shop і журнал викликів. iOS: сесія і спільні сховища.*
 
-| Запит від Shop | Механізм | Що робить Auth |
+## Що робить
+
+| Запит від Shop | Механізм | Дія Auth |
 |---|---|---|
-| `authdemo://login?client=Shop&callback=shopdemo://auth` | deep link (обидві платформи) | показує «LOGIN REQUEST»; після «дозволити» відкриває `shopdemo://auth?account=…&token=…` |
-| «Хто залогінений?» | Android Messenger | `MessengerService` відповідає назвою акаунта через `replyTo` |
-| `getToken()` | Android AIDL | `AidlService` повертає токен; при login/logout сам пушить подію всім клієнтам |
-| LOGOUT | Android Broadcast | `IpcBroadcastReceiver` чистить сесію і пушить `logout` |
-| — | iOS | при логіні пише токен у спільний Keychain, акаунт у App Group і шле Darwin notification |
+| `authdemo://login?client=…&callback=…&state=…` | Deep link | Показує запит. Після «дозволити» відкриває `shopdemo://auth?account=…&token=…&state=…` |
+| «Хто залогінений?» | Messenger (Android) | `MessengerService` відповідає акаунтом через `replyTo` |
+| `getToken()` | AIDL (Android) | `AidlService` повертає токен і пушить login/logout підписаним клієнтам |
+| LOGOUT | Broadcast (Android) | `IpcBroadcastReceiver` очищає сесію і пушить `logout` |
+| Вхід | Keychain + App Group (iOS) | Пише токен у Keychain, акаунт в App Group, шле Darwin-сигнал |
 
-Компоненти, які Auth виставляє назовні, оголошені в
-[`android/app/src/main/AndroidManifest.xml`](android/app/src/main/AndroidManifest.xml); усі захищені signature-дозволом.
+## Захист
+
+- Білий список клієнтів: відповідь іде лише на зареєстровану адресу (`registeredClients` в `auth_controller.dart`).
+- `state` із запиту повертається без змін, Shop його звіряє.
+- На проді замість токена в посиланні потрібні одноразовий `code` і PKCE.
 
 ## Запуск
 
 ```bash
 flutter pub get
-flutter run            # спершу Auth, потім Shop на тому самому пристрої
+flutter run   # спершу Auth, потім Shop на тому самому пристрої
 ```
 
-iOS: у Xcode відкрийте `ios/Runner.xcworkspace`, у Signing & Capabilities оберіть свій Team
-(той самий, що й для Shop) і запустіть на тому самому симуляторі, що й Shop.
-Entitlements App Groups і Keychain sharing уже в `ios/Runner/Runner.entitlements`.
+iOS: у Xcode оберіть той самий Team, що й для Shop. Capabilities (App Groups, Keychain Sharing) уже в `ios/Runner/Runner.entitlements`.
 
 | | Android | iOS |
 |---|---|---|
 | Ідентифікатор | `com.ipcdemo.ipc_auth` | `com.ipcdemo.ipcAuth` |
 | URL scheme | `authdemo://` | `authdemo://` |
 
-## Структура коду
+Що саме прописати в маніфесті, Info.plist і entitlements, описано в [документації](https://claude.ai/artifact/TjN4Y2yVDYccx2cZYkgKLW).
+Android-компоненти Auth оголошені в [AndroidManifest.xml](android/app/src/main/AndroidManifest.xml), усі під signature-дозволом.
+
+## Структура
 
 ```
 lib/
-  main.dart            точка входу
-  app.dart             MaterialApp і тема
-  theme.dart           кольори і тексти
-  *_controller.dart    уся логіка IPC (ChangeNotifier); UI тільки показує стан і викликає методи
-  ui/                  екран і віджети
-  session/             SessionChannel: як сесія стає доступною іншим застосункам
-                       (Android: SharedPreferences + сервіси, iOS: Keychain + App Group + Darwin)
+  auth_controller.dart   логіка: сесія, запити входу, білий список
+  session/               SessionChannel: Android (SharedPreferences) і iOS (Keychain + App Group)
+  ui/                    екран і віджети
 ```
