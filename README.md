@@ -3,6 +3,8 @@
 Сервер single sign-on у IPC-демо: користувач входить один раз, а Auth віддає сесію іншим застосункам.
 Клієнт: [ipc-shop-app](https://github.com/GermanQQ/ipc-shop-app). Нативний код IPC: [ipc-bridge](https://github.com/GermanQQ/ipc-bridge).
 
+**Демо-відео:** [ipc-bridge → Демо](https://github.com/GermanQQ/ipc-bridge#демо)
+
 <p>
   <img src="docs/screenshots/android.png" width="300" alt="Auth на Android: запит входу від Shop">
   <img src="docs/screenshots/ios.png" width="300" alt="Auth на iOS: активна сесія">
