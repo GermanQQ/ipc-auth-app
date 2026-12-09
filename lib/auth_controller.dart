@@ -9,14 +9,12 @@ import 'package:ipc_bridge/ipc_bridge.dart';
 import 'session/session_channel.dart';
 import 'theme.dart';
 
-/// Уся логіка Auth: тримає сесію, публікує її для інших застосунків і обробляє їхні запити.
-///
-/// Запити по Messenger / AIDL / Broadcast обробляє нативний код (він працює, навіть коли UI
-/// не відкритий); сюди приходять лише події про них, щоб показати на екрані.
+/// Логіка Auth: сесія, її публікація і запити входу.
+/// Messenger/AIDL/Broadcast обслуговує native навіть без UI; сюди приходять лише події для екрана.
 class AuthController extends ChangeNotifier {
   AuthController({IpcBridge? ipc, AppLinks? appLinks})
-      : _ipc = ipc ?? IpcBridge.instance,
-        _appLinks = appLinks ?? AppLinks() {
+    : _ipc = ipc ?? IpcBridge.instance,
+      _appLinks = appLinks ?? AppLinks() {
     _session = Platform.isAndroid ? AndroidSessionChannel(_ipc, log) : IosSessionChannel(_ipc, log);
   }
 
@@ -28,30 +26,25 @@ class AuthController extends ChangeNotifier {
 
   int? pid;
 
-  /// Поточна сесія; null — ніхто не залогінений.
+  /// null — ніхто не залогінений.
   String? account;
   String? token;
 
   bool get signedIn => account != null;
 
-  /// Акаунт, обраний для входу.
   String selectedAccount = demoAccounts.first;
 
-  /// Скільки разів інші застосунки зверталися до Auth і яким механізмом востаннє.
+  /// Лічильник запитів від інших застосунків.
   int incomingRequests = 0;
   String? lastRequestVia;
 
-  /// Запит входу від іншого застосунку: authdemo://login?client=Shop&callback=shopdemo://auth&state=…
+  /// authdemo://login?client=…&callback=…&state=…
   Uri? pendingLogin;
 
-  /// Зареєстровані клієнти і єдина адреса, куди кожному можна повернути відповідь.
-  ///
-  /// Адресу з запиту не довіряємо: інакше чужий застосунок відкрив би
-  /// authdemo://login?callback=evil://x і отримав токен. Це аналог redirect_uri, який
-  /// в OAuth 2.0 реєструють заздалегідь і звіряють посимвольно.
+  /// Білий список: клієнт → єдина дозволена адреса повернення (як redirect_uri в OAuth 2.0).
   static final registeredClients = {'Shop': Uri.parse('${IpcIds.shopScheme}://auth')};
 
-  /// Адреса повернення для [request], або null, якщо клієнт невідомий чи callback не збігається.
+  /// null, якщо клієнт невідомий або callback не збігається.
   static Uri? trustedCallback(Uri request) {
     final registered = registeredClients[request.queryParameters['client']];
     if (registered == null) return null;
@@ -79,7 +72,7 @@ class AuthController extends ChangeNotifier {
 
   void selectAccount(String value) => _update(() => selectedAccount = value);
 
-  // ───────────────────────── сесія ─────────────────────────
+  // ── Сесія ──
 
   Future<void> login() async {
     final newToken = _generateToken();
@@ -103,9 +96,8 @@ class AuthController extends ChangeNotifier {
     });
   }
 
-  // ───────────────────────── запит входу через deep link ─────────────────────────
+  // ── Запит входу через deep link ──
 
-  /// Відповісти на [pendingLogin]: повернути користувача в застосунок-клієнт з токеном або помилкою.
   Future<void> answerLoginRequest({required bool allow}) async {
     final request = pendingLogin;
     if (request == null) return;
@@ -117,14 +109,14 @@ class AuthController extends ChangeNotifier {
       return log.add(IpcLogKind.error, 'відмова: невідомий клієнт або чужа адреса повернення');
     }
 
-    // state повертаємо без змін: так клієнт перевірить, що це відповідь саме на його запит.
-    // Демо-спрощення: токен іде прямо в посиланні. На проді тут був би лише одноразовий
-    // code, а токен клієнт отримав би від сервера в обмін на code + PKCE (RFC 7636).
+    // Спрощення демо: токен у посиланні. На проді — одноразовий code + PKCE (RFC 7636).
     final state = request.queryParameters['state'];
-    final reply = callback.replace(queryParameters: {
-      if (allow) ...{'account': account!, 'token': token!} else 'error': 'denied',
-      'state': ?state,
-    });
+    final reply = callback.replace(
+      queryParameters: {
+        if (allow) ...{'account': account!, 'token': token!} else 'error': 'denied',
+        'state': ?state,
+      },
+    );
     await log.call('openUrl $reply', () => _ipc.openUrl(reply.toString()));
   }
 
@@ -138,7 +130,7 @@ class AuthController extends ChangeNotifier {
     _update(() => pendingLogin = uri);
   }
 
-  // ───────────────────────── запити від інших застосунків (Android) ─────────────────────────
+  // ── Запити від інших застосунків (Android) ──
 
   void _onIpcEvent(IpcEvent event) {
     log.add(IpcLogKind.incoming, event.toString());
@@ -149,29 +141,27 @@ class AuthController extends ChangeNotifier {
         _countRequest('AIDL: getToken()');
       case IpcEventType.broadcastLogout:
         _countRequest('Broadcast: LOGOUT');
-        // Сесію вже очистив receiver у native, тут лише оновлюємо екран.
+        // Сесію вже очистив native receiver.
         _setSignedOut();
     }
   }
 
-  // ───────────────────────── допоміжне ─────────────────────────
-
   void _countRequest(String via) => _update(() {
-        incomingRequests++;
-        lastRequestVia = via;
-      });
+    incomingRequests++;
+    lastRequestVia = via;
+  });
 
   void _setSignedOut() => _update(() {
-        account = null;
-        token = null;
-      });
+    account = null;
+    token = null;
+  });
 
   void _update(VoidCallback change) {
     change();
     notifyListeners();
   }
 
-  /// Демо-токен. У реальному брокері це був би OAuth access token від сервера.
+  /// На проді — OAuth access token від сервера.
   static String _generateToken() {
     final random = Random.secure();
     return 'tok_${List.generate(8, (_) => random.nextInt(16).toRadixString(16)).join()}';
